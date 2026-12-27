@@ -1,0 +1,25 @@
+@'
+# Flutter/Dart
+.dart_tool/
+build/
+.packages
+.pub-cache/
+*.lock
+
+# Windows build
+windows/flutter/ephemeral/
+windows/flutter/generated_plugin_registrant.cc
+windows/flutter/generated_plugin_registrant.h
+windows/flutter/generated_plugins.cmake
+
+# Данные приложения (локальная база, бэкапы)
+data/
+*.db
+*.db-journal
+*.bak
+
+# IDE
+.idea/
+.vscode/
+*.iml
+'@ | Set-Content -Path "$PWD\.gitignore" -Encoding UTF8
