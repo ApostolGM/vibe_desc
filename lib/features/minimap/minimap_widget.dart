@@ -1,4 +1,5 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:async';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../shared/theme.dart';
 import '../cards/card_model.dart';
@@ -19,23 +20,36 @@ class MinimapWidget extends StatefulWidget {
 class _MinimapWidgetState extends State<MinimapWidget> {
   List<CardModel> _allCards = [];
   List<LinkModel> _allLinks = [];
-  int _loadedRevision = -1;
+  int _loadedDataRevision = -1;
   String? _loadedWs;
+  Timer? _reloadTimer;
 
-  Future<void> _ensureLoaded(WorkspaceStore store) async {
+  void _scheduleLoad(WorkspaceStore store) {
     final ws = store.activeWorkspace;
     if (ws == null) return;
-    if (_loadedWs == ws.id && _loadedRevision == store.revision) return;
-    _loadedWs = ws.id;
-    _loadedRevision = store.revision;
-    final storage = context.read<Storage>();
-    final cards = await storage.loadAllCards(ws.id);
-    final links = await storage.loadLinks(ws.id);
-    if (!mounted) return;
-    setState(() {
-      _allCards = cards;
-      _allLinks = links;
+    if (_loadedWs == ws.id && _loadedDataRevision == store.dataRevision) {
+      return;
+    }
+    _reloadTimer?.cancel();
+    _reloadTimer = Timer(const Duration(milliseconds: 250), () async {
+      if (!mounted) return;
+      _loadedWs = ws.id;
+      _loadedDataRevision = store.dataRevision;
+      final storage = context.read<Storage>();
+      final cards = await storage.loadAllCards(ws.id);
+      final links = await storage.loadLinks(ws.id);
+      if (!mounted) return;
+      setState(() {
+        _allCards = cards;
+        _allLinks = links;
+      });
     });
+  }
+
+  @override
+  void dispose() {
+    _reloadTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -43,7 +57,7 @@ class _MinimapWidgetState extends State<MinimapWidget> {
     final store = context.watch<WorkspaceStore>();
     final colors = context.colors;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _ensureLoaded(store);
+      if (mounted) _scheduleLoad(store);
     });
 
     final hidden = store.hiddenCardIds;

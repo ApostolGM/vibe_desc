@@ -1,5 +1,5 @@
-﻿import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+﻿import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../shared/theme.dart';
 import 'hotkey.dart';
@@ -17,9 +17,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
 
   @override
   void dispose() {
-    if (_capturing != null) {
-      HardwareKeyboard.instance.removeHandler(_onKey);
-    }
+    HardwareKeyboard.instance.removeHandler(_onKey);
     super.dispose();
   }
 
@@ -36,6 +34,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
   }
 
   void _startCapture(HotkeyAction action) {
+    if (_capturing != null) {
+      HardwareKeyboard.instance.removeHandler(_onKey);
+    }
     setState(() => _capturing = action);
     HardwareKeyboard.instance.addHandler(_onKey);
   }

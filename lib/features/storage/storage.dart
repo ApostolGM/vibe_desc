@@ -18,6 +18,8 @@ abstract class Storage {
   Future<List<CardModel>> loadCardAncestors(
       String workspaceId, Iterable<String> ids);
   Future<int> countDescendants(String workspaceId, String cardId);
+  Future<void> translateDescendants(
+      String workspaceId, String cardId, double dx, double dy);
   Future<void> saveCard(String workspaceId, CardModel card);
   Future<void> deleteCards(String workspaceId, Set<String> ids);
   Future<List<CardModel>> loadAllCards(String workspaceId);

@@ -32,6 +32,9 @@ class SupabaseStorage implements Storage {
   @override
   Future<int> countDescendants(String workspaceId, String cardId) async => 0;
   @override
+  Future<void> translateDescendants(
+      String workspaceId, String cardId, double dx, double dy) async {}
+  @override
   Future<void> saveCard(String workspaceId, CardModel card) async {}
   @override
   Future<void> deleteCards(String workspaceId, Set<String> ids) async {}

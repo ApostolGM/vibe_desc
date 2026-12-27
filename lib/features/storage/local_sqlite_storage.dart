@@ -214,16 +214,32 @@ class LocalSqliteStorage implements Storage {
     final db = await _open();
     var where = 'workspace_id = ?';
     final args = <Object?>[workspaceId];
+
     if (worldRect != null) {
       where +=
           ' AND (x + width) >= ? AND x <= ? AND (y + height) >= ? AND y <= ?';
+      final cx = worldRect.center.dx;
+      final cy = worldRect.center.dy;
       args.addAll([
         worldRect.left,
         worldRect.right,
         worldRect.top,
         worldRect.bottom,
+        cx,
+        cx,
+        cy,
+        cy,
+        limit ?? 100000,
       ]);
+      final rows = await db.rawQuery(
+        'SELECT * FROM cards WHERE $where '
+        'ORDER BY ((x + width / 2 - ?) * (x + width / 2 - ?) + '
+        '(y + height / 2 - ?) * (y + height / 2 - ?)) ASC LIMIT ?',
+        args,
+      );
+      return rows.map(_cardFromRow).toList();
     }
+
     final rows = await db.query(
       'cards',
       where: where,
@@ -267,6 +283,24 @@ class LocalSqliteStorage implements Storage {
       SELECT COUNT(*) as cnt FROM tree
     ''', [workspaceId, cardId, workspaceId]);
     return (rows.first['cnt'] as int?) ?? 0;
+  }
+
+  @override
+  Future<void> translateDescendants(
+      String workspaceId, String cardId, double dx, double dy) async {
+    if (dx == 0 && dy == 0) return;
+    final db = await _open();
+    await db.rawUpdate('''
+      WITH RECURSIVE tree(id) AS (
+        SELECT id FROM cards WHERE workspace_id = ? AND parent_id = ?
+        UNION ALL
+        SELECT c.id FROM cards c JOIN tree t ON c.parent_id = t.id
+          WHERE c.workspace_id = ?
+      )
+      UPDATE cards
+      SET x = x + ?, y = y + ?
+      WHERE workspace_id = ? AND id IN (SELECT id FROM tree)
+    ''', [workspaceId, cardId, workspaceId, dx, dy, workspaceId]);
   }
 
   @override

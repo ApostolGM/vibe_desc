@@ -24,7 +24,9 @@ class WorkspaceStore extends ChangeNotifier {
   final Set<String> _selected = {};
 
   int _revision = 0;
+  int _dataRevision = 0;
   int get revision => _revision;
+  int get dataRevision => _dataRevision;
 
   Size _viewportSize = Size.zero;
   Size get viewportSize => _viewportSize;
@@ -32,6 +34,7 @@ class WorkspaceStore extends ChangeNotifier {
   Timer? _saveTimer;
   Timer? _reloadTimer;
   final Set<String> _dirtyCards = {};
+  final Map<String, Offset> _pendingTreeShift = {};
   bool _dirtyWorkspace = false;
 
   Offset get cameraOffset => activeWorkspace?.cameraOffset ?? Offset.zero;
@@ -84,8 +87,9 @@ class WorkspaceStore extends ChangeNotifier {
 
   int descendantCount(String cardId) => _descendantCounts[cardId] ?? 0;
 
-  void _notify() {
+  void _notify({bool data = false}) {
     _revision++;
+    if (data) _dataRevision++;
     notifyListeners();
   }
 
@@ -104,7 +108,7 @@ class WorkspaceStore extends ChangeNotifier {
       await storage.setActiveWorkspaceId(_activeId!);
     }
     await _loadSpace();
-    _notify();
+    _notify(data: true);
   }
 
   Future<void> _loadSpace() async {
@@ -113,6 +117,8 @@ class WorkspaceStore extends ChangeNotifier {
     _selected.clear();
     _linkSourceId = null;
     _descendantCounts.clear();
+    _dirtyCards.clear();
+    _pendingTreeShift.clear();
     final ws = activeWorkspace;
     if (ws == null) return;
     _links = await storage.loadLinks(ws.id);
@@ -139,8 +145,12 @@ class WorkspaceStore extends ChangeNotifier {
   Future<void> _reloadVisibleCards() async {
     final ws = activeWorkspace;
     if (ws == null) return;
-    final loaded =
-        await storage.loadCards(ws.id, worldRect: _visibleWorldRect, limit: 50);
+    await _flush();
+    final loaded = await storage.loadCards(
+      ws.id,
+      worldRect: _visibleWorldRect,
+      limit: 50,
+    );
     final ancestors =
         await storage.loadCardAncestors(ws.id, loaded.map((c) => c.id));
     final map = <String, CardModel>{};
@@ -149,6 +159,10 @@ class WorkspaceStore extends ChangeNotifier {
     }
     for (final c in ancestors) {
       map.putIfAbsent(c.id, () => c);
+    }
+    for (final id in _dirtyCards) {
+      final c = _cards[id];
+      if (c != null) map[id] = c;
     }
     _cards
       ..clear()
@@ -186,7 +200,8 @@ class WorkspaceStore extends ChangeNotifier {
     _selected.clear();
     _linkSourceId = null;
     _descendantCounts.clear();
-    _notify();
+    _pendingTreeShift.clear();
+    _notify(data: true);
     await storage.saveWorkspace(ws);
     await storage.setActiveWorkspaceId(ws.id);
   }
@@ -195,7 +210,7 @@ class WorkspaceStore extends ChangeNotifier {
     _activeId = id;
     await storage.setActiveWorkspaceId(id);
     await _loadSpace();
-    _notify();
+    _notify(data: true);
   }
 
   void createCard() {
@@ -221,13 +236,13 @@ class WorkspaceStore extends ChangeNotifier {
     );
     _cards[card.id] = card;
     _markDirtyCard(card.id);
-    _notify();
+    _notify(data: true);
   }
 
   void addCard(CardModel card) {
     _cards[card.id] = card;
     _markDirtyCard(card.id);
-    _notify();
+    _notify(data: true);
   }
 
   bool _hasCardNear(double x, double y) {
@@ -251,7 +266,11 @@ class WorkspaceStore extends ChangeNotifier {
         _markDirtyCard(c.id);
       }
     }
-    _notify();
+    if (descendantCount(cardId) > 0) {
+      final prev = _pendingTreeShift[cardId] ?? Offset.zero;
+      _pendingTreeShift[cardId] = prev + Offset(dx, dy);
+    }
+    _notify(data: true);
   }
 
   Set<String> _descendantsOf(String id) {
@@ -328,7 +347,7 @@ class WorkspaceStore extends ChangeNotifier {
     c.width = newWidth.clamp(100.0, 3000.0);
     c.height = newHeight.clamp(60.0, 3000.0);
     _markDirtyCard(cardId);
-    _notify();
+    _notify(data: true);
   }
 
   void updateCardText(String cardId, String text) {
@@ -336,7 +355,7 @@ class WorkspaceStore extends ChangeNotifier {
     if (c == null) return;
     c.text = text;
     _markDirtyCard(cardId);
-    _notify();
+    _notify(data: true);
   }
 
   void selectOnly(String id) {
@@ -367,26 +386,28 @@ class WorkspaceStore extends ChangeNotifier {
     _markDirtyCard(childId);
   }
 
-  void groupSelected() {
+  Future<void> groupSelected() async {
     if (_selected.length < 2) return;
     final ids = _selected.toList();
     final parentId = ids.first;
     for (final id in ids.skip(1)) {
       _setParent(id, parentId);
     }
-    _refreshDescendantCounts();
-    _notify();
+    await _flush();
+    await _refreshDescendantCounts();
+    _notify(data: true);
   }
 
-  void ungroupSelected() {
+  Future<void> ungroupSelected() async {
     for (final c in _cards.values) {
       if (_selected.contains(c.id)) {
         c.parentId = null;
         _markDirtyCard(c.id);
       }
     }
-    _refreshDescendantCounts();
-    _notify();
+    await _flush();
+    await _refreshDescendantCounts();
+    _notify(data: true);
   }
 
   void toggleCollapse(String cardId) {
@@ -394,10 +415,10 @@ class WorkspaceStore extends ChangeNotifier {
     if (c == null) return;
     c.collapsed = !c.collapsed;
     _markDirtyCard(cardId);
-    _notify();
+    _notify(data: true);
   }
 
-  void tryGroupDrop(String cardId) {
+  Future<void> tryGroupDrop(String cardId) async {
     final self = _cards[cardId];
     if (self == null) return;
     final cx = self.x + self.width / 2;
@@ -409,18 +430,21 @@ class WorkspaceStore extends ChangeNotifier {
           cy >= c.y &&
           cy <= c.y + c.height) {
         _setParent(cardId, c.id);
-        _refreshDescendantCounts();
-        _notify();
+        await _flush();
+        await _refreshDescendantCounts();
+        _notify(data: true);
         return;
       }
     }
   }
 
-  void deleteSelected() {
+  Future<void> deleteSelected() async {
     if (_selected.isEmpty) return;
     final ws = activeWorkspace;
     if (ws == null) return;
     final ids = Set<String>.of(_selected);
+    _dirtyCards.removeAll(ids);
+    _pendingTreeShift.removeWhere((k, v) => ids.contains(k));
     _cards.removeWhere((k, v) => ids.contains(k));
     _links.removeWhere((l) => ids.contains(l.fromId) || ids.contains(l.toId));
     for (final c in _cards.values) {
@@ -430,16 +454,16 @@ class WorkspaceStore extends ChangeNotifier {
       }
     }
     _selected.clear();
-    _refreshDescendantCounts();
-    _notify();
-    storage.deleteCards(ws.id, ids);
+    _notify(data: true);
+    await storage.deleteCards(ws.id, ids);
+    await _refreshDescendantCounts();
   }
 
   void deleteLink(String linkId) {
     final ws = activeWorkspace;
     if (ws == null) return;
     _links.removeWhere((l) => l.id == linkId);
-    _notify();
+    _notify(data: true);
     storage.deleteLink(ws.id, linkId);
   }
 
@@ -451,7 +475,9 @@ class WorkspaceStore extends ChangeNotifier {
     _selected.clear();
     _linkSourceId = null;
     _descendantCounts.clear();
-    _notify();
+    _dirtyCards.clear();
+    _pendingTreeShift.clear();
+    _notify(data: true);
     storage.clearWorkspace(ws.id);
   }
 
@@ -482,7 +508,7 @@ class WorkspaceStore extends ChangeNotifier {
     }
     _addLink(_linkSourceId!, cardId);
     _linkSourceId = null;
-    _notify();
+    _notify(data: true);
   }
 
   void _addLink(String fromId, String toId) {
@@ -554,6 +580,14 @@ class WorkspaceStore extends ChangeNotifier {
   Future<void> _flush() async {
     final ws = activeWorkspace;
     if (ws == null) return;
+    if (_pendingTreeShift.isNotEmpty) {
+      final shifts = Map<String, Offset>.of(_pendingTreeShift);
+      _pendingTreeShift.clear();
+      for (final e in shifts.entries) {
+        await storage.translateDescendants(
+            ws.id, e.key, e.value.dx, e.value.dy);
+      }
+    }
     if (_dirtyWorkspace) {
       _dirtyWorkspace = false;
       await storage.saveWorkspace(ws);
@@ -568,7 +602,8 @@ class WorkspaceStore extends ChangeNotifier {
     }
   }
 
-  String _newId() => DateTime.now().microsecondsSinceEpoch.toString();
+  static int _idSeq = 0;
+  String _newId() => '${DateTime.now().microsecondsSinceEpoch}_${_idSeq++}';
 
   @override
   void dispose() {
