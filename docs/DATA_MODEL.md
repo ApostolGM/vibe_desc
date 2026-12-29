@@ -109,3 +109,31 @@
 4. Проверять сохранение/загрузку и удаление связанных сущностей.
 5. Не удалять/переименовывать столбцы без плана переноса пользовательских данных.
 6. Не добавлять внешние ключи/каскады без анализа текущих данных и всех путей удаления.
+
+## Проверенная модель экспорта/импорта
+
+Дополнительно к таблицам SQLite, в `lib/features/storage/workspace_transfer.dart` определён JSON-формат обмена:
+
+- schema: `vibe-desc/1`;
+- workspace: `id`, `name`, camera (`x`, `y`, `zoom`), `themeId`;
+- cards: `id`, геометрия, `text`, `typeId`, `status` (имя enum), `parentId`, `collapsed`;
+- links: `id`, `fromId`, `toId`;
+- types: сериализованные `CardTypeModel`.
+
+Парсер допускает отсутствие schema, но если schema присутствует и отличается от `vibe-desc/1`, выбрасывает FormatException. Для статуса используется enum name, тогда как модельный legacy JSON `CardModel.toJson()` сохраняет status как enum index. Не смешивать эти два формата.
+
+## Точные поля доменных моделей (исходники)
+
+### WorkspaceModel
+Сверять `lib/features/workspace/workspace_model.dart` при изменении. В текущем коде используются ID, name, cameraOffset, cameraZoom и themeId. JSON factory также используется при legacy JSON → SQLite переносе.
+
+### CardModel
+`id`, `x`, `y`, `width`, `height`, `text`, `parentId`, `collapsed`, `typeId`, `status`. По умолчанию width=200, height=100, text='', collapsed=false. Статус сериализуется в `toJson()` как enum index и восстанавливается с clamp в диапазон 0..2.
+
+### CardTypeModel
+`id`, `name`, `iconRef`, `accentColor`, `bgColor`, `textColor`, `tintable`, `sortOrder`, `isMain`.
+
+### LinkModel
+`id`, `fromId`, `toId`. Связь направленная; обе стороны ссылаются на карточки по ID.
+
+> Всегда проверять актуальные фабрики/сериализаторы перед миграцией или изменением формата. Документ не заменяет тест на старых данных.
