@@ -1,139 +1,132 @@
 # Модель данных и хранение
 
-## Файл базы данных
+## 1. SQLite
 
-Текущая реализация в `LocalSqliteStorage`:
-- корневая директория по умолчанию: `Directory.current`;
-- каталог: `data/`;
-- файл: `data/vibe_desc.db`;
-- версия схемы при открытии: **3**.
+Реализация: `lib/features/storage/local_sqlite_storage.dart`.
 
-Путь зависит от текущей рабочей директории процесса. Не предполагать, что это всегда каталог установки приложения. Перед изменением пути оценить совместимость с существующими пользовательскими базами.
+Путь формируется как:
 
-## Таблицы SQLite
+```text
+<baseDir ?? Directory.current>/data/vibe_desc.db
+```
 
-### workspaces
-| Поле | Тип / ограничение | Назначение |
+Текущая schema version — **3**. Путь зависит от рабочей директории процесса; не предполагать, что это каталог установки приложения.
+
+### Таблицы
+
+#### workspaces
+
+| Поле | Тип | Назначение |
 |---|---|---|
-| id | TEXT PRIMARY KEY | ID рабочего пространства |
+| id | TEXT PRIMARY KEY | ID workspace |
 | name | TEXT NOT NULL | Название |
 | camera_x | REAL NOT NULL DEFAULT 0 | Смещение камеры X |
 | camera_y | REAL NOT NULL DEFAULT 0 | Смещение камеры Y |
 | camera_zoom | REAL NOT NULL DEFAULT 1 | Масштаб |
-| sort_order | INTEGER NOT NULL DEFAULT 0 | Порядок |
+| sort_order | INTEGER NOT NULL DEFAULT 0 | Порядок отображения |
 | theme_id | TEXT | Переопределение темы |
 
-### cards
-| Поле | Тип / ограничение | Назначение |
+#### cards
+
+| Поле | Тип | Назначение |
 |---|---|---|
 | id | TEXT PRIMARY KEY | ID карточки |
-| workspace_id | TEXT NOT NULL | ID рабочего пространства |
+| workspace_id | TEXT NOT NULL | Workspace-владелец |
 | x, y | REAL NOT NULL | Позиция |
 | width, height | REAL NOT NULL | Размер |
 | text | TEXT NOT NULL DEFAULT '' | Текст |
-| parent_id | TEXT | Родительская карточка |
-| collapsed | INTEGER NOT NULL DEFAULT 0 | Свёрнута ли ветка |
-| type_id | TEXT | ID типа карточки |
-| status | INTEGER | Индекс значения CardStatus |
+| parent_id | TEXT | ID родительской карточки |
+| collapsed | INTEGER NOT NULL DEFAULT 0 | Состояние свёрнутости |
+| type_id | TEXT | ID типа |
+| status | INTEGER | Индекс CardStatus или NULL |
 
 Индекс: `idx_cards_ws(workspace_id)`.
 
-### links
-| Поле | Тип / ограничение | Назначение |
+#### links
+
+| Поле | Тип | Назначение |
 |---|---|---|
 | id | TEXT PRIMARY KEY | ID связи |
-| workspace_id | TEXT NOT NULL | ID пространства |
-| from_id | TEXT NOT NULL | Исходная карточка |
-| to_id | TEXT NOT NULL | Целевая карточка |
+| workspace_id | TEXT NOT NULL | Workspace-владелец |
+| from_id | TEXT NOT NULL | Источник |
+| to_id | TEXT NOT NULL | Цель |
 
-Индекс: `idx_links_ws(workspace_id)`.
+Связь направленная. Индекс: `idx_links_ws(workspace_id)`.
 
-### app_state
-| Поле | Тип / ограничение | Назначение |
+#### app_state
+
+| Поле | Тип | Назначение |
 |---|---|---|
 | key | TEXT PRIMARY KEY | Ключ настройки/состояния |
 | value | TEXT NOT NULL | Строковое значение |
 
-Используется, в частности, для `activeWorkspaceId`, настроек, сериализованных пользовательских тем и горячих клавиш.
+Включает активный workspace ID и сериализованные настройки.
 
-### card_types
-| Поле | Тип / ограничение | Назначение |
+#### card_types
+
+| Поле | Тип | Назначение |
 |---|---|---|
 | id | TEXT PRIMARY KEY | ID типа |
 | name | TEXT NOT NULL | Название |
-| icon_ref | TEXT NOT NULL | Ссылка/идентификатор иконки |
+| icon_ref | TEXT NOT NULL | Идентификатор/ссылка иконки |
 | accent_color | INTEGER NOT NULL | Акцентный цвет |
 | bg_color | INTEGER NOT NULL | Цвет фона |
 | text_color | INTEGER NOT NULL | Цвет текста |
-| tintable | INTEGER NOT NULL DEFAULT 1 | Можно ли тонировать |
+| tintable | INTEGER NOT NULL DEFAULT 1 | Разрешена тонировка |
 | sort_order | INTEGER NOT NULL DEFAULT 0 | Порядок |
 | is_main | INTEGER NOT NULL DEFAULT 0 | Основной тип |
 
-## Миграции
+## 2. Миграции SQLite
 
-- Версия 1 — базовые таблицы.
-- При переходе с версии ниже 2 добавляются `workspaces.theme_id`, `cards.type_id`, `cards.status` и таблица `card_types` (без `is_main`).
-- При переходе с версии ниже 3 добавляется `card_types.is_main`.
+- Version 1 — базовые таблицы.
+- При upgrade с версии ниже 2 добавляются `workspaces.theme_id`, `cards.type_id`, `cards.status`, таблица `card_types` без `is_main`.
+- При upgrade с версии ниже 3 добавляется `card_types.is_main`.
 
-Всегда проверять миграции на реальных копиях БД предыдущих версий. Не менять существующие номера/условия миграций задним числом.
+Правила:
+1. Увеличивать schema version при изменении схемы.
+2. Добавлять upgrade-ветку; не редактировать исторические миграции.
+3. Проверять новую БД и upgrade со всех поддерживаемых версий.
+4. Проверять данные после миграции, не только отсутствие SQL-ошибки.
+5. Не удалять и не переименовывать поля без плана переноса.
 
-## Миграция JSON → SQLite
+## 3. Legacy JSON → SQLite
 
 При инициализации `_migrateJsonIfNeeded()`:
-- проверяет количество строк в `workspaces`;
-- если таблица уже содержит рабочие пространства, миграция пропускается;
-- ищет `data/workspaces.json` относительно `baseDir ?? Directory.current`;
-- читает список `workspaces` и `activeId`;
-- переносит пространства, карточки, связи и активный ID в batch;
-- после успешного выполнения переименовывает JSON в `workspaces.json.bak`.
 
-**Замечание для проверки:** обработчик миграции ловит все исключения без логирования. При диагностике миграции не скрывать ошибки; перед изменением поведения сохранить совместимость с данными пользователя.
+1. Проверяет количество строк в `workspaces`; если таблица не пуста, миграция пропускается.
+2. Ищет `data/workspaces.json` относительно `baseDir ?? Directory.current`.
+3. Читает `workspaces` и `activeId`.
+4. Переносит workspace, карточки, связи и активный ID в batch.
+5. После успешного commit переименовывает исходный файл в `workspaces.json.bak`.
 
-## Доменные модели
+**Известный риск:** исключения в текущем коде перехватываются пустым catch. Не меняй миграцию без тестов на копиях данных и добавления диагностируемого поведения.
 
-### CardModel
-Поля: `id`, `x`, `y`, `width`, `height`, `text`, `parentId`, `collapsed`, `typeId`, `status`.
-Есть `toJson()` и `fromJson()`. По умолчанию размер 200×100, пустой текст.
+## 4. Доменные модели
 
-### LinkModel
-Поля: `id`, `fromId`, `toId`. Есть JSON-сериализация.
+- **WorkspaceModel:** `id`, `name`, `cards`, `links`, `cameraOffset`, `cameraZoom`, `themeId`.
+- **CardModel:** `id`, `x`, `y`, `width`, `height`, `text`, `parentId`, `collapsed`, `typeId`, `status`.
+- **CardTypeModel:** `id`, `name`, `iconRef`, `accentColor`, `bgColor`, `textColor`, `tintable`, `sortOrder`, `isMain`.
+- **LinkModel:** `id`, `fromId`, `toId`.
+- **CardStatus:** `planned`, `inProgress`, `done` (сверяй enum в исходнике перед изменением).
 
-### WorkspaceModel / CardTypeModel
-Поля необходимо сверять с соответствующими Dart-файлами перед изменением; этот раздел будет дополнен после полного аудита.
+CardModel legacy `toJson()` сериализует status как enum index. Не путать это с transfer schema ниже.
 
-## Правила изменения схемы
+## 5. Workspace import/export
 
-1. Увеличивать версию БД.
-2. Добавлять upgrade-ветку, не редактировать исторические миграции.
-3. Проверять создание БД с нуля и upgrade со всех поддерживаемых версий.
-4. Проверять сохранение/загрузку и удаление связанных сущностей.
-5. Не удалять/переименовывать столбцы без плана переноса пользовательских данных.
-6. Не добавлять внешние ключи/каскады без анализа текущих данных и всех путей удаления.
+Файл: `lib/features/storage/workspace_transfer.dart`.
 
-## Проверенная модель экспорта/импорта
+- Schema: `vibe-desc/1`.
+- Содержит workspace, camera (`x`, `y`, `zoom`), themeId, cards, links и types.
+- Статус карточки в transfer формате хранится по имени enum.
+- Parser допускает отсутствие schema, но отклоняет известную неподдерживаемую schema.
 
-Дополнительно к таблицам SQLite, в `lib/features/storage/workspace_transfer.dart` определён JSON-формат обмена:
+Legacy JSON сериализация модели и transfer JSON — разные контракты. Изменение одного не означает автоматическое изменение другого. Добавляй тесты на обратную совместимость.
 
-- schema: `vibe-desc/1`;
-- workspace: `id`, `name`, camera (`x`, `y`, `zoom`), `themeId`;
-- cards: `id`, геометрия, `text`, `typeId`, `status` (имя enum), `parentId`, `collapsed`;
-- links: `id`, `fromId`, `toId`;
-- types: сериализованные `CardTypeModel`.
+## 6. Правила безопасности данных
 
-Парсер допускает отсутствие schema, но если schema присутствует и отличается от `vibe-desc/1`, выбрасывает FormatException. Для статуса используется enum name, тогда как модельный legacy JSON `CardModel.toJson()` сохраняет status как enum index. Не смешивать эти два формата.
-
-## Точные поля доменных моделей (исходники)
-
-### WorkspaceModel
-Сверять `lib/features/workspace/workspace_model.dart` при изменении. В текущем коде используются ID, name, cameraOffset, cameraZoom и themeId. JSON factory также используется при legacy JSON → SQLite переносе.
-
-### CardModel
-`id`, `x`, `y`, `width`, `height`, `text`, `parentId`, `collapsed`, `typeId`, `status`. По умолчанию width=200, height=100, text='', collapsed=false. Статус сериализуется в `toJson()` как enum index и восстанавливается с clamp в диапазон 0..2.
-
-### CardTypeModel
-`id`, `name`, `iconRef`, `accentColor`, `bgColor`, `textColor`, `tintable`, `sortOrder`, `isMain`.
-
-### LinkModel
-`id`, `fromId`, `toId`. Связь направленная; обе стороны ссылаются на карточки по ID.
-
-> Всегда проверять актуальные фабрики/сериализаторы перед миграцией или изменением формата. Документ не заменяет тест на старых данных.
+- Не тестируй миграции на единственной копии пользовательской БД.
+- Не удаляй исходные файлы импорта до подтверждённого успешного переноса.
+- Не меняй путь к БД без механизма обнаружения и переноса старых баз.
+- Проверяй транзакции и частичные сбои.
+- Не добавляй каскадные удаления/foreign keys без анализа существующих данных и сценариев удаления.
+- При изменении полей модели проверь SQLite row mapping, JSON factory, transfer parser, UI и тесты.
