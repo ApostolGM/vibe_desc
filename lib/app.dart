@@ -23,11 +23,18 @@ class VibeDescApp extends StatelessWidget {
               WorkspaceStore(storage, ctx.read<SettingsStore>())..init(),
         ),
       ],
-      child: Consumer<SettingsStore>(
-        builder: (context, settings, _) {
+      child: Builder(
+        builder: (context) {
+          final settings = context.watch<SettingsStore>();
+          final wsThemeId = context.select<WorkspaceStore, String?>(
+            (s) => s.activeWorkspace?.themeId,
+          );
+          final effectiveId = wsThemeId ?? settings.themeId;
+          final theme = settings.themeById(effectiveId);
           return MaterialApp(
             title: 'Vibe Desc',
-            theme: buildThemeData(settings.theme),
+            theme: buildThemeData(theme),
+            themeAnimationDuration: const Duration(milliseconds: 80),
             debugShowCheckedModeBanner: false,
             home: const WorkspaceScreen(),
           );

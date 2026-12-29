@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../../shared/theme.dart';
+import '../cards/card_context_menu.dart';
+import '../cards/card_type_picker_dialog.dart';
 import '../cards/card_widget.dart';
 import '../links/link_painter.dart';
 import '../minimap/minimap_widget.dart';
@@ -65,6 +67,10 @@ class _CanvasWidgetState extends State<CanvasWidget> {
     final offset = store.cameraOffset;
     final zoom = store.cameraZoom;
 
+    final wsThemeId = store.activeWorkspace?.themeId;
+    final effectiveTheme =
+        store.settings.themeById(wsThemeId ?? store.settings.themeId);
+
     return Stack(
       children: [
         Positioned.fill(
@@ -83,6 +89,7 @@ class _CanvasWidgetState extends State<CanvasWidget> {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onPanUpdate: (d) => store.panCamera(d.delta),
+              onPanEnd: (_) => store.reloadVisibleCardsNow(),
               onTap: () {
                 if (store.linkMode && store.linkSourceId != null) {
                   store.cancelLinkSource();
@@ -110,7 +117,7 @@ class _CanvasWidgetState extends State<CanvasWidget> {
                           offset,
                           zoom,
                           colors,
-                          store.settings.theme.gridStyle,
+                          effectiveTheme.gridStyle,
                         ),
                         child: const SizedBox.expand(),
                       ),
@@ -142,6 +149,7 @@ class _CanvasWidgetState extends State<CanvasWidget> {
                               alignment: Alignment.topLeft,
                               child: CardWidget(
                                 card: c,
+                                cardType: store.typeFor(c.typeId),
                                 selected: store.isSelected(c.id),
                                 descendantCount: store.descendantCount(c.id),
                                 onTap: () {
@@ -168,6 +176,13 @@ class _CanvasWidgetState extends State<CanvasWidget> {
                                 onToggleCollapse: () =>
                                     store.toggleCollapse(c.id),
                                 onGroupDrop: () => store.tryGroupDrop(c.id),
+                                onContextMenu: (pos, shift) {
+                                  if (shift) {
+                                    showCardTypePicker(context, c, store);
+                                  } else {
+                                    showCardContextMenu(context, pos, c, store);
+                                  }
+                                },
                                 highlighted: store.linkMode &&
                                     store.linkSourceId == c.id,
                                 editingEnabled: !store.linkMode,

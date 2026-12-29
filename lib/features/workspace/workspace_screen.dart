@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 import '../../shared/theme.dart';
 import '../../shared/window_controls.dart';
 import '../canvas/canvas_widget.dart';
+import '../cards/card_search_dialog.dart';
 import '../settings/hotkey.dart';
 import '../settings/settings_dialog.dart';
 import '../settings/settings_store.dart';
+import '../toolbar/primary_types_bar.dart';
 import '../toolbar/toolbar_widget.dart';
 import 'workspace_store.dart';
 
@@ -47,7 +49,7 @@ class WorkspaceScreen extends StatelessWidget {
               left: 0,
               right: 0,
               bottom: 20,
-              child: Center(child: ToolbarWidget()),
+              child: _BottomBarArea(),
             ),
           ],
         ),
@@ -96,6 +98,9 @@ class WorkspaceScreen extends StatelessWidget {
       case HotkeyAction.toggleFullscreen:
         toggleFullscreen();
         break;
+      case HotkeyAction.search:
+        showCardSearch(context);
+        break;
     }
   }
 
@@ -125,6 +130,27 @@ class WorkspaceScreen extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _BottomBarArea extends StatelessWidget {
+  const _BottomBarArea();
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPrimary = context.select<WorkspaceStore, bool>(
+      (s) => s.cardTypes.any((t) => t.isMain),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (hasPrimary) ...[
+          const PrimaryTypesBar(),
+          const SizedBox(height: 8),
+        ],
+        const Center(child: ToolbarWidget()),
+      ],
     );
   }
 }

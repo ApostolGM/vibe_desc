@@ -4,24 +4,31 @@ import 'dart:ui';
 import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../cards/card_model.dart';
+import '../cards/card_status.dart';
+import '../cards/card_type_model.dart';
 import '../links/link_model.dart';
 import '../workspace/workspace_model.dart';
 import 'storage.dart';
 
 class LocalSqliteStorage implements Storage {
+  final Directory? baseDir;
+
+  LocalSqliteStorage({this.baseDir});
+
   Database? _db;
 
   Future<Database> _open() async {
     if (_db != null) return _db!;
     sqfliteFfiInit();
+    final root = baseDir ?? Directory.current;
     final dir =
-        Directory('${Directory.current.path}${Platform.pathSeparator}data');
+        Directory(p.join(root.path, 'data'));
     if (!dir.existsSync()) dir.createSync(recursive: true);
     final path = p.join(dir.path, 'vibe_desc.db');
     _db = await databaseFactoryFfi.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 3,
         onCreate: (db, version) async {
           await db.execute('''
             CREATE TABLE workspaces (
@@ -30,7 +37,8 @@ class LocalSqliteStorage implements Storage {
               camera_x REAL NOT NULL DEFAULT 0,
               camera_y REAL NOT NULL DEFAULT 0,
               camera_zoom REAL NOT NULL DEFAULT 1,
-              sort_order INTEGER NOT NULL DEFAULT 0
+              sort_order INTEGER NOT NULL DEFAULT 0,
+              theme_id TEXT
             )
           ''');
           await db.execute('''
@@ -43,7 +51,9 @@ class LocalSqliteStorage implements Storage {
               height REAL NOT NULL,
               text TEXT NOT NULL DEFAULT '',
               parent_id TEXT,
-              collapsed INTEGER NOT NULL DEFAULT 0
+              collapsed INTEGER NOT NULL DEFAULT 0,
+              type_id TEXT,
+              status INTEGER
             )
           ''');
           await db.execute('CREATE INDEX idx_cards_ws ON cards(workspace_id)');
@@ -62,6 +72,42 @@ class LocalSqliteStorage implements Storage {
               value TEXT NOT NULL
             )
           ''');
+          await db.execute('''
+            CREATE TABLE card_types (
+              id TEXT PRIMARY KEY,
+              name TEXT NOT NULL,
+              icon_ref TEXT NOT NULL,
+              accent_color INTEGER NOT NULL,
+              bg_color INTEGER NOT NULL,
+              text_color INTEGER NOT NULL,
+              tintable INTEGER NOT NULL DEFAULT 1,
+              sort_order INTEGER NOT NULL DEFAULT 0,
+              is_main INTEGER NOT NULL DEFAULT 0
+            )
+          ''');
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute('ALTER TABLE workspaces ADD COLUMN theme_id TEXT');
+            await db.execute('ALTER TABLE cards ADD COLUMN type_id TEXT');
+            await db.execute('ALTER TABLE cards ADD COLUMN status INTEGER');
+            await db.execute('''
+              CREATE TABLE card_types (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                icon_ref TEXT NOT NULL,
+                accent_color INTEGER NOT NULL,
+                bg_color INTEGER NOT NULL,
+                text_color INTEGER NOT NULL,
+                tintable INTEGER NOT NULL DEFAULT 1,
+                sort_order INTEGER NOT NULL DEFAULT 0
+              )
+            ''');
+          }
+          if (oldVersion < 3) {
+            await db.execute(
+                'ALTER TABLE card_types ADD COLUMN is_main INTEGER NOT NULL DEFAULT 0');
+          }
         },
       ),
     );
@@ -79,8 +125,9 @@ class LocalSqliteStorage implements Storage {
     final rows = await db.rawQuery('SELECT COUNT(*) FROM workspaces');
     final count = rows.isEmpty ? 0 : (rows.first.values.first as num).toInt();
     if (count > 0) return;
+    final root = baseDir ?? Directory.current;
     final jsonFile = File(
-      '${Directory.current.path}${Platform.pathSeparator}data${Platform.pathSeparator}workspaces.json',
+      '${root.path}${Platform.pathSeparator}data${Platform.pathSeparator}workspaces.json',
     );
     if (!jsonFile.existsSync()) return;
     try {
@@ -99,6 +146,7 @@ class LocalSqliteStorage implements Storage {
           'camera_y': ws.cameraOffset.dy,
           'camera_zoom': ws.cameraZoom,
           'sort_order': order++,
+          'theme_id': ws.themeId,
         });
         for (final c in ws.cards) {
           batch.insert('cards', {
@@ -111,6 +159,8 @@ class LocalSqliteStorage implements Storage {
             'text': c.text,
             'parent_id': c.parentId,
             'collapsed': c.collapsed ? 1 : 0,
+            'type_id': c.typeId,
+            'status': c.status?.index,
           });
         }
         for (final l in ws.links) {
@@ -150,6 +200,7 @@ class LocalSqliteStorage implements Storage {
                 (r['camera_y'] as num).toDouble(),
               ),
               cameraZoom: (r['camera_zoom'] as num).toDouble(),
+              themeId: r['theme_id'] as String?,
             ))
         .toList();
   }
@@ -165,6 +216,7 @@ class LocalSqliteStorage implements Storage {
         'camera_x': ws.cameraOffset.dx,
         'camera_y': ws.cameraOffset.dy,
         'camera_zoom': ws.cameraZoom,
+        'theme_id': ws.themeId,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -206,6 +258,22 @@ class LocalSqliteStorage implements Storage {
         text: r['text'] as String? ?? '',
         parentId: r['parent_id'] as String?,
         collapsed: (r['collapsed'] as int? ?? 0) == 1,
+        typeId: r['type_id'] as String?,
+        status: r['status'] == null
+            ? null
+            : CardStatus.values[((r['status'] as num).toInt()).clamp(0, 2)],
+      );
+
+  CardTypeModel _cardTypeFromRow(Map<String, dynamic> r) => CardTypeModel(
+        id: r['id'] as String,
+        name: r['name'] as String,
+        iconRef: r['icon_ref'] as String,
+        accentColor: (r['accent_color'] as num).toInt(),
+        bgColor: (r['bg_color'] as num).toInt(),
+        textColor: (r['text_color'] as num).toInt(),
+        tintable: (r['tintable'] as int? ?? 1) == 1,
+        sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
+        isMain: (r['is_main'] as int? ?? 0) == 1,
       );
 
   @override
@@ -318,6 +386,8 @@ class LocalSqliteStorage implements Storage {
         'text': card.text,
         'parent_id': card.parentId,
         'collapsed': card.collapsed ? 1 : 0,
+        'type_id': card.typeId,
+        'status': card.status?.index,
       },
       conflictAlgorithm: ConflictAlgorithm.replace,
     );
@@ -388,6 +458,39 @@ class LocalSqliteStorage implements Storage {
     final db = await _open();
     await db.delete('links',
         where: 'workspace_id = ? AND id = ?', whereArgs: [workspaceId, linkId]);
+  }
+
+  @override
+  Future<List<CardTypeModel>> loadCardTypes() async {
+    final db = await _open();
+    final rows = await db.query('card_types', orderBy: 'sort_order ASC');
+    return rows.map(_cardTypeFromRow).toList();
+  }
+
+  @override
+  Future<void> saveCardType(CardTypeModel type) async {
+    final db = await _open();
+    await db.insert(
+      'card_types',
+      {
+        'id': type.id,
+        'name': type.name,
+        'icon_ref': type.iconRef,
+        'accent_color': type.accentColor,
+        'bg_color': type.bgColor,
+        'text_color': type.textColor,
+        'tintable': type.tintable ? 1 : 0,
+        'sort_order': type.sortOrder,
+        'is_main': type.isMain ? 1 : 0,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<void> deleteCardType(String id) async {
+    final db = await _open();
+    await db.delete('card_types', where: 'id = ?', whereArgs: [id]);
   }
 
   @override

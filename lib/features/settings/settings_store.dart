@@ -10,11 +10,40 @@ class SettingsStore extends ChangeNotifier {
 
   String _themeId = 'original';
   bool _snapEnabled = true;
+
+  bool _snapToGrid = true;
+  bool _snapToObjects = true;
+  bool _snapToCenters = true;
+  double _snapGridStep = 25.0;
+  double _snapThreshold = 2.0;
+
   final Map<HotkeyAction, HotkeyBinding> _hotkeys = {};
+  final Map<String, VibeTheme> _customThemes = {};
 
   String get themeId => _themeId;
-  VibeTheme get theme => VibeTheme.byId(_themeId);
+  VibeTheme get theme => themeById(_themeId);
   bool get snapEnabled => _snapEnabled;
+
+  bool get snapToGrid => _snapToGrid;
+  bool get snapToObjects => _snapToObjects;
+  bool get snapToCenters => _snapToCenters;
+  double get snapGridStep => _snapGridStep;
+  double get snapThreshold => _snapThreshold;
+
+  List<VibeTheme> get allThemes => [
+        ...VibeTheme.all,
+        ..._customThemes.values,
+      ];
+
+  bool themeExists(String id) =>
+      VibeTheme.all.any((t) => t.id == id) || _customThemes.containsKey(id);
+
+  VibeTheme themeById(String id) {
+    for (final t in VibeTheme.all) {
+      if (t.id == id) return t;
+    }
+    return _customThemes[id] ?? VibeTheme.original;
+  }
 
   HotkeyBinding bindingFor(HotkeyAction a) => _hotkeys[a] ?? a.defaultBinding;
 
@@ -25,6 +54,25 @@ class SettingsStore extends ChangeNotifier {
     final data = await storage.loadSettings();
     _themeId = data['themeId'] ?? _themeId;
     _snapEnabled = (data['snapEnabled'] ?? 'true') == 'true';
+    _snapToGrid = (data['snapToGrid'] ?? 'true') == 'true';
+    _snapToObjects = (data['snapToObjects'] ?? 'true') == 'true';
+    _snapToCenters = (data['snapToCenters'] ?? 'true') == 'true';
+    _snapGridStep = double.tryParse(data['snapGridStep'] ?? '') ?? 25.0;
+    _snapThreshold = double.tryParse(data['snapThreshold'] ?? '') ?? 2.0;
+
+    final customRaw = data['customThemes'];
+    if (customRaw != null) {
+      try {
+        final list = jsonDecode(customRaw) as List;
+        for (final item in list) {
+          final t = VibeTheme.fromJson(item as Map<String, dynamic>);
+          _customThemes[t.id] = t;
+        }
+      } catch (_) {}
+    }
+
+    if (!themeExists(_themeId)) _themeId = 'original';
+
     final raw = data['hotkeys'];
     if (raw != null) {
       try {
@@ -39,16 +87,75 @@ class SettingsStore extends ChangeNotifier {
   }
 
   void setTheme(String id) {
+    if (!themeExists(id)) id = 'original';
     if (_themeId == id) return;
     _themeId = id;
     storage.saveSetting('themeId', id);
     notifyListeners();
   }
 
+  Future<void> saveCustomTheme(VibeTheme t) async {
+    _customThemes[t.id] = t;
+    await _saveCustomThemes();
+    notifyListeners();
+  }
+
+  Future<void> deleteCustomTheme(String id) async {
+    if (!_customThemes.containsKey(id)) return;
+    _customThemes.remove(id);
+    if (_themeId == id) {
+      _themeId = 'original';
+      storage.saveSetting('themeId', _themeId);
+    }
+    await _saveCustomThemes();
+    notifyListeners();
+  }
+
+  Future<void> _saveCustomThemes() async {
+    final list = _customThemes.values.map((t) => t.toJson()).toList();
+    await storage.saveSetting('customThemes', jsonEncode(list));
+  }
+
   void setSnapEnabled(bool v) {
     if (_snapEnabled == v) return;
     _snapEnabled = v;
     storage.saveSetting('snapEnabled', v.toString());
+    notifyListeners();
+  }
+
+  void setSnapToGrid(bool v) {
+    if (_snapToGrid == v) return;
+    _snapToGrid = v;
+    storage.saveSetting('snapToGrid', v.toString());
+    notifyListeners();
+  }
+
+  void setSnapToObjects(bool v) {
+    if (_snapToObjects == v) return;
+    _snapToObjects = v;
+    storage.saveSetting('snapToObjects', v.toString());
+    notifyListeners();
+  }
+
+  void setSnapToCenters(bool v) {
+    if (_snapToCenters == v) return;
+    _snapToCenters = v;
+    storage.saveSetting('snapToCenters', v.toString());
+    notifyListeners();
+  }
+
+  void setSnapGridStep(double v) {
+    if (_snapGridStep == v) return;
+    _snapGridStep = v;
+    storage.saveSetting('snapGridStep', v.toString());
+    notifyListeners();
+  }
+
+  void setSnapThreshold(double v) {
+    final clamped = v.clamp(1.0, 16.0);
+    if (_snapThreshold == clamped) return;
+    _snapThreshold = clamped;
+    storage.saveSetting('snapThreshold', clamped.toString());
     notifyListeners();
   }
 

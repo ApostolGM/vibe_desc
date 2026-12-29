@@ -1,24 +1,47 @@
 name: vibe_desc
-description: "A new Flutter project."
+description: "Vibe Desc — заметки и планирование на бесконечной доске."
 publish_to: 'none'
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
-  sdk: ^3.14.4
+  sdk: '>=3.0.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.14.0
-  path: ^1.9.1
-  provider: ^6.1.6
-  sqflite_common_ffi: ^2.4.8
-  window_manager: ^0.7.2
+  cupertino_icons: ^1.0.8
+
+  # State
+  provider: ^6.1.2
+
+  # UI / platform
+  material_ui: ^0.0.1
+  window_manager: ^0.6.0
+
+  # Storage
+  sqflite_common_ffi: ^2.3.3
+  path: ^1.9.0
+
+  # Иконки, цвет, выбор файлов
+  flutter_svg: ^2.0.10
+  flutter_colorpicker: ^1.1.0
+  file_picker: ^8.0.0
+
+  # Фикс под Dart 3.14 (Isolate.create удалён, exhaustiveness в DropRegion)
+  nativeapi: ^0.6.4
+  nativeapi_flutter: ^0.6.4
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
+  flutter_lints: ^4.0.0
+
+# Страховка от транзитивных старых версий
+dependency_overrides:
+  nativeapi: ^0.6.4
+  nativeapi_flutter: ^0.6.4
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/icons/

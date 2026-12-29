@@ -52,6 +52,26 @@ class _MinimapWidgetState extends State<MinimapWidget> {
     super.dispose();
   }
 
+  List<CardModel> _mergeCards(WorkspaceStore store) {
+    final memory = {for (final c in store.visibleCards) c.id: c};
+    final merged = <CardModel>[];
+    for (final c in _allCards) {
+      merged.add(memory.remove(c.id) ?? c);
+    }
+    merged.addAll(memory.values);
+    return merged;
+  }
+
+  List<LinkModel> _mergeLinks(WorkspaceStore store) {
+    final memory = {for (final l in store.visibleLinks) l.id: l};
+    final merged = <LinkModel>[];
+    for (final l in _allLinks) {
+      merged.add(memory.remove(l.id) ?? l);
+    }
+    merged.addAll(memory.values);
+    return merged;
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.watch<WorkspaceStore>();
@@ -61,8 +81,9 @@ class _MinimapWidgetState extends State<MinimapWidget> {
     });
 
     final hidden = store.hiddenCardIds;
-    final cards = _allCards.where((c) => !hidden.contains(c.id)).toList();
-    final links = _allLinks
+    final cards =
+        _mergeCards(store).where((c) => !hidden.contains(c.id)).toList();
+    final links = _mergeLinks(store)
         .where((l) =>
             !hidden.contains(l.fromId) && !hidden.contains(l.toId))
         .toList();

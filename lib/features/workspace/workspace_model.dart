@@ -10,6 +10,7 @@ class WorkspaceModel {
   List<LinkModel> links;
   Offset cameraOffset;
   double cameraZoom;
+  String? themeId;
 
   WorkspaceModel({
     required this.id,
@@ -18,17 +19,23 @@ class WorkspaceModel {
     List<LinkModel>? links,
     Offset? cameraOffset,
     this.cameraZoom = 1.0,
+    this.themeId,
   }) : cards = cards ?? [],
        links = links ?? [],
        cameraOffset = cameraOffset ?? Offset.zero;
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'name': name,
-    'cards': cards.map((c) => c.toJson()).toList(),
-    'links': links.map((l) => l.toJson()).toList(),
-    'camera': {'x': cameraOffset.dx, 'y': cameraOffset.dy, 'zoom': cameraZoom},
-  };
+        'id': id,
+        'name': name,
+        'cards': cards.map((c) => c.toJson()).toList(),
+        'links': links.map((l) => l.toJson()).toList(),
+        'camera': {
+          'x': cameraOffset.dx,
+          'y': cameraOffset.dy,
+          'zoom': cameraZoom,
+        },
+        'themeId': themeId,
+      };
 
   factory WorkspaceModel.fromJson(Map<String, dynamic> j) {
     final cam = j['camera'] as Map<String, dynamic>?;
@@ -48,7 +55,7 @@ class WorkspaceModel {
               (cam['y'] as num?)?.toDouble() ?? 0,
             ),
       cameraZoom: (cam?['zoom'] as num?)?.toDouble() ?? 1.0,
+      themeId: j['themeId'] as String?,
     );
   }
 }
-

@@ -1,5 +1,6 @@
 import 'dart:ui';
 import '../cards/card_model.dart';
+import '../cards/card_type_model.dart';
 import '../links/link_model.dart';
 import '../workspace/workspace_model.dart';
 import 'storage.dart';
@@ -49,6 +50,13 @@ class SupabaseStorage implements Storage {
   Future<void> saveLink(String workspaceId, LinkModel link) async {}
   @override
   Future<void> deleteLink(String workspaceId, String linkId) async {}
+
+  @override
+  Future<List<CardTypeModel>> loadCardTypes() async => [];
+  @override
+  Future<void> saveCardType(CardTypeModel type) async {}
+  @override
+  Future<void> deleteCardType(String id) async {}
 
   @override
   Future<Map<String, String>> loadSettings() async => {};

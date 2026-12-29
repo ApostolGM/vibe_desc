@@ -1,10 +1,14 @@
 ﻿import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import '../../shared/theme.dart';
+import 'card_icon.dart';
 import 'card_model.dart';
+import 'card_status.dart';
+import 'card_type_model.dart';
 
 class CardWidget extends StatefulWidget {
   final CardModel card;
+  final CardTypeModel? cardType;
   final bool selected;
   final bool highlighted;
   final bool editingEnabled;
@@ -16,6 +20,7 @@ class CardWidget extends StatefulWidget {
   final ValueChanged<String> onTextChanged;
   final VoidCallback? onToggleCollapse;
   final VoidCallback? onGroupDrop;
+  final void Function(Offset globalPos, bool shift)? onContextMenu;
 
   const CardWidget({
     super.key,
@@ -24,6 +29,7 @@ class CardWidget extends StatefulWidget {
     required this.onMove,
     required this.onResizeUpdate,
     required this.onTextChanged,
+    this.cardType,
     this.onTap,
     this.highlighted = false,
     this.editingEnabled = true,
@@ -31,6 +37,7 @@ class CardWidget extends StatefulWidget {
     this.onSnap,
     this.onToggleCollapse,
     this.onGroupDrop,
+    this.onContextMenu,
   });
 
   @override
@@ -85,28 +92,34 @@ class _CardWidgetState extends State<CardWidget> {
         ),
         content: SizedBox(
           width: 400,
-          child: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLines: null,
-            style: TextStyle(color: colors.text, fontSize: 14),
-            cursorColor: colors.accent,
-            decoration: InputDecoration(
-              hintText: 'Текст...',
-              hintStyle: TextStyle(color: colors.textDim),
-              filled: true,
-              fillColor: colors.bg,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(6),
-                borderSide: BorderSide(color: colors.cardBorder),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(6),
-                borderSide: BorderSide(color: colors.cardBorder),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(6),
-                borderSide: BorderSide(color: colors.accent),
+          child: CallbackShortcuts(
+            bindings: {
+              const SingleActivator(LogicalKeyboardKey.enter): () =>
+                  Navigator.of(ctx).pop(controller.text),
+            },
+            child: TextField(
+              controller: controller,
+              autofocus: true,
+              maxLines: null,
+              style: TextStyle(color: colors.text, fontSize: 14),
+              cursorColor: colors.accent,
+              decoration: InputDecoration(
+                hintText: 'Текст... (Enter — сохранить, Shift+Enter — перенос)',
+                hintStyle: TextStyle(color: colors.textDim),
+                filled: true,
+                fillColor: colors.bg,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: BorderSide(color: colors.cardBorder),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: BorderSide(color: colors.cardBorder),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(6),
+                  borderSide: BorderSide(color: colors.accent),
+                ),
               ),
             ),
           ),
@@ -127,11 +140,11 @@ class _CardWidgetState extends State<CardWidget> {
     if (result != null) widget.onTextChanged(result);
   }
 
-  Widget _buildText(VibeColors colors) {
+  Widget _buildText(Color color, Color dimColor) {
     final displayText =
         widget.card.text.isEmpty ? 'Двойной клик — редактировать' : widget.card.text;
     final style = TextStyle(
-      color: widget.card.text.isEmpty ? colors.textDim : colors.text,
+      color: widget.card.text.isEmpty ? dimColor : color,
       fontSize: 14,
     );
 
@@ -160,11 +173,19 @@ class _CardWidgetState extends State<CardWidget> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final type = widget.cardType;
+    final accent = type != null ? Color(type.accentColor) : colors.accent;
+    final bg = type != null ? Color(type.bgColor) : colors.card;
+    final fg = type != null ? Color(type.textColor) : colors.text;
+    final iconRef = type?.iconRef ?? 'mat:description';
+    final tintable = type?.tintable ?? true;
+
     final borderColor = widget.selected
         ? colors.selection
         : widget.highlighted
             ? colors.accent
             : colors.cardBorder;
+    final canDrag = widget.editingEnabled;
 
     return SizedBox(
       width: widget.card.width,
@@ -175,13 +196,17 @@ class _CardWidgetState extends State<CardWidget> {
           Positioned.fill(
             child: GestureDetector(
               onTap: () => _handleTap(context),
-              onPanStart: _panStart,
-              onPanUpdate: _panUpdate,
-              onPanEnd: _panEnd,
+              onPanStart: canDrag ? _panStart : null,
+              onPanUpdate: canDrag ? _panUpdate : null,
+              onPanEnd: canDrag ? _panEnd : null,
+              onSecondaryTapDown: (d) => widget.onContextMenu?.call(
+                d.globalPosition,
+                HardwareKeyboard.instance.isShiftPressed,
+              ),
               child: Container(
                 decoration: BoxDecoration(
-                  color: colors.card,
-                  borderRadius: BorderRadius.circular(8),
+                  color: bg,
+                  borderRadius: BorderRadius.circular(12),
                   border: Border.all(
                     color: borderColor,
                     width: (widget.selected || widget.highlighted) ? 2 : 1,
@@ -200,8 +225,22 @@ class _CardWidgetState extends State<CardWidget> {
                     ),
                   ],
                 ),
-                padding: const EdgeInsets.all(12),
-                child: _buildText(colors),
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _IconBox(
+                      iconRef: iconRef,
+                      tintable: tintable,
+                      accent: accent,
+                      status: widget.card.status,
+                      bg: bg,
+                      size: 40,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: _buildText(fg, colors.textDim)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -254,6 +293,76 @@ class _CardWidgetState extends State<CardWidget> {
                       painter: _ResizeHandlePainter(colors.textDim),
                     ),
                   ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IconBox extends StatelessWidget {
+  final String iconRef;
+  final bool tintable;
+  final Color accent;
+  final Color bg;
+  final CardStatus? status;
+  final double size;
+
+  const _IconBox({
+    required this.iconRef,
+    required this.tintable,
+    required this.accent,
+    required this.bg,
+    required this.status,
+    required this.size,
+  });
+
+  Color _statusColor(CardStatus s) {
+    switch (s) {
+      case CardStatus.planned:
+        return const Color(0xFF42A5F5);
+      case CardStatus.inProgress:
+        return const Color(0xFFFFA726);
+      case CardStatus.done:
+        return const Color(0xFF66BB6A);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: BorderRadius.circular(size * 0.22),
+            ),
+            child: Center(
+              child: CardIcon(
+                iconRef: iconRef,
+                size: size * 0.55,
+                color: Colors.white,
+                tintable: tintable,
+              ),
+            ),
+          ),
+          if (status != null)
+            Positioned(
+              top: 3,
+              right: 3,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: _statusColor(status!),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: bg, width: 1.5),
                 ),
               ),
             ),

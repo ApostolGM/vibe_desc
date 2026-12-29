@@ -2,6 +2,8 @@
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import '../cards/card_model.dart';
+import '../cards/card_status.dart';
+import '../cards/card_type_model.dart';
 import '../links/link_model.dart';
 import '../settings/settings_store.dart';
 import '../storage/storage.dart';
@@ -18,6 +20,7 @@ class WorkspaceStore extends ChangeNotifier {
   final Map<String, CardModel> _cards = {};
   List<LinkModel> _links = [];
   final Map<String, int> _descendantCounts = {};
+  List<CardTypeModel> _cardTypes = [];
 
   bool _linkMode = false;
   String? _linkSourceId;
@@ -46,6 +49,15 @@ class WorkspaceStore extends ChangeNotifier {
   String? get linkSourceId => _linkSourceId;
   Set<String> get selectedIds => Set.unmodifiable(_selected);
   bool isSelected(String id) => _selected.contains(id);
+  List<CardTypeModel> get cardTypes => List.unmodifiable(_cardTypes);
+
+  CardTypeModel? typeFor(String? typeId) {
+    if (typeId == null) return null;
+    for (final t in _cardTypes) {
+      if (t.id == typeId) return t;
+    }
+    return null;
+  }
 
   WorkspaceModel? get activeWorkspace {
     for (final w in _workspaces) {
@@ -94,6 +106,7 @@ class WorkspaceStore extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    _cardTypes = await storage.loadCardTypes();
     _workspaces
       ..clear()
       ..addAll(await storage.loadWorkspaces());
@@ -181,14 +194,21 @@ class WorkspaceStore extends ChangeNotifier {
     }
   }
 
+  void reloadVisibleCardsNow() {
+    _reloadTimer?.cancel();
+    _reloadVisibleCards();
+  }
+
   void _scheduleReload() {
     _reloadTimer?.cancel();
-    _reloadTimer = Timer(const Duration(milliseconds: 200), () {
+    _reloadTimer = Timer(const Duration(milliseconds: 60), () {
       _reloadVisibleCards();
     });
   }
 
   Future<void> createWorkspace() async {
+    _saveTimer?.cancel();
+    await _flush();
     final ws = WorkspaceModel(
       id: _newId(),
       name: 'Пространство ${_workspaces.length + 1}',
@@ -201,38 +221,48 @@ class WorkspaceStore extends ChangeNotifier {
     _linkSourceId = null;
     _descendantCounts.clear();
     _pendingTreeShift.clear();
+    _dirtyCards.clear();
     _notify(data: true);
     await storage.saveWorkspace(ws);
     await storage.setActiveWorkspaceId(ws.id);
   }
 
   Future<void> selectWorkspace(String id) async {
+    if (_activeId == id) return;
+    _saveTimer?.cancel();
+    await _flush();
     _activeId = id;
     await storage.setActiveWorkspaceId(id);
     await _loadSpace();
     _notify(data: true);
   }
 
-  void createCard() {
+  void createCard() => createCardWithType(null);
+
+  void createCardWithType(String? typeId) {
     final ws = activeWorkspace;
     if (ws == null) return;
     final vs =
         _viewportSize == Size.zero ? const Size(1200, 800) : _viewportSize;
     final viewCenter = Offset(vs.width / 2, vs.height / 2);
     final worldCenter = (viewCenter - ws.cameraOffset) / ws.cameraZoom;
-    var x = worldCenter.dx - 100;
-    var y = worldCenter.dy - 50;
+    var x = worldCenter.dx - 140;
+    var y = worldCenter.dy - 40;
     var guard = 0;
     while (guard < 50 && _hasCardNear(x, y)) {
       x += 30;
       y += 30;
       guard++;
     }
+    final type = typeFor(typeId);
     final card = CardModel(
       id: _newId(),
       x: x,
       y: y,
-      text: 'Карточка ${_cards.length + 1}',
+      width: 280,
+      height: 80,
+      text: type != null ? type.name : 'Карточка ${_cards.length + 1}',
+      typeId: typeId,
     );
     _cards[card.id] = card;
     _markDirtyCard(card.id);
@@ -273,6 +303,8 @@ class WorkspaceStore extends ChangeNotifier {
     _notify(data: true);
   }
 
+  Set<String> descendantsOf(String id) => _descendantsOf(id);
+
   Set<String> _descendantsOf(String id) {
     final result = <String>{};
     final stack = <String>[id];
@@ -292,52 +324,72 @@ class WorkspaceStore extends ChangeNotifier {
     if (!settings.snapEnabled) return raw;
     final self = _cards[cardId];
     if (self == null) return raw;
-    const grid = 25.0;
-    const gridThreshold = 2.0;
-    const objectThreshold = 2.0;
 
+    final threshold = settings.snapThreshold;
     var x = raw.dx;
     var y = raw.dy;
-    final gx = (x / grid).roundToDouble() * grid;
-    final gy = (y / grid).roundToDouble() * grid;
-    if ((gx - x).abs() < gridThreshold) x = gx;
-    if ((gy - y).abs() < gridThreshold) y = gy;
 
-    var bestDx = objectThreshold;
-    var bestDy = objectThreshold;
-    var dx = 0.0;
-    var dy = 0.0;
-    final hidden = hiddenCardIds;
-
-    for (final c in _cards.values) {
-      if (c.id == cardId) continue;
-      if (hidden.contains(c.id)) continue;
-
-      final otherXs = [c.x, c.x + c.width, c.x + c.width / 2];
-      final selfXs = [x, x + self.width, x + self.width / 2];
-      for (final ox in otherXs) {
-        for (final sx in selfXs) {
-          final d = ox - sx;
-          if (d.abs() < bestDx) {
-            bestDx = d.abs();
-            dx = d;
-          }
-        }
-      }
-      final otherYs = [c.y, c.y + c.height, c.y + c.height / 2];
-      final selfYs = [y, y + self.height, y + self.height / 2];
-      for (final oy in otherYs) {
-        for (final sy in selfYs) {
-          final d = oy - sy;
-          if (d.abs() < bestDy) {
-            bestDy = d.abs();
-            dy = d;
-          }
-        }
-      }
+    if (settings.snapToGrid && settings.snapGridStep > 0) {
+      final grid = settings.snapGridStep;
+      final gx = (x / grid).roundToDouble() * grid;
+      final gy = (y / grid).roundToDouble() * grid;
+      if ((gx - x).abs() < threshold) x = gx;
+      if ((gy - y).abs() < threshold) y = gy;
     }
-    if (bestDx < objectThreshold) x += dx;
-    if (bestDy < objectThreshold) y += dy;
+
+    if (settings.snapToObjects) {
+      var bestDx = threshold;
+      var bestDy = threshold;
+      var dx = 0.0;
+      var dy = 0.0;
+      final hidden = hiddenCardIds;
+
+      for (final c in _cards.values) {
+        if (c.id == cardId) continue;
+        if (hidden.contains(c.id)) continue;
+
+        final otherXs = [
+          c.x,
+          c.x + c.width,
+          if (settings.snapToCenters) c.x + c.width / 2,
+        ];
+        final selfXs = [
+          x,
+          x + self.width,
+          if (settings.snapToCenters) x + self.width / 2,
+        ];
+        for (final ox in otherXs) {
+          for (final sx in selfXs) {
+            final d = ox - sx;
+            if (d.abs() < bestDx) {
+              bestDx = d.abs();
+              dx = d;
+            }
+          }
+        }
+        final otherYs = [
+          c.y,
+          c.y + c.height,
+          if (settings.snapToCenters) c.y + c.height / 2,
+        ];
+        final selfYs = [
+          y,
+          y + self.height,
+          if (settings.snapToCenters) y + self.height / 2,
+        ];
+        for (final oy in otherYs) {
+          for (final sy in selfYs) {
+            final d = oy - sy;
+            if (d.abs() < bestDy) {
+              bestDy = d.abs();
+              dy = d;
+            }
+          }
+        }
+      }
+      if (bestDx < threshold) x += dx;
+      if (bestDy < threshold) y += dy;
+    }
     return Offset(x, y);
   }
 
@@ -355,6 +407,40 @@ class WorkspaceStore extends ChangeNotifier {
     if (c == null) return;
     c.text = text;
     _markDirtyCard(cardId);
+    _notify(data: true);
+  }
+
+  void setCardStatus(String cardId, CardStatus? status) {
+    final c = _cards[cardId];
+    if (c == null) return;
+    if (c.status == status) return;
+    c.status = status;
+    _markDirtyCard(cardId);
+    _notify(data: true);
+  }
+
+  void setCardType(String cardId, String? typeId) {
+    final c = _cards[cardId];
+    if (c == null) return;
+    if (c.typeId == typeId) return;
+    c.typeId = typeId;
+    _markDirtyCard(cardId);
+    _notify(data: true);
+  }
+
+  Future<void> setCardParent(String childId, String? parentId) async {
+    final c = _cards[childId];
+    if (c == null) return;
+    if (parentId == null) {
+      if (c.parentId == null) return;
+      c.parentId = null;
+      _markDirtyCard(childId);
+    } else {
+      if (c.parentId == parentId) return;
+      _setParent(childId, parentId);
+    }
+    await _flush();
+    await _refreshDescendantCounts();
     _notify(data: true);
   }
 
@@ -388,7 +474,8 @@ class WorkspaceStore extends ChangeNotifier {
 
   Future<void> groupSelected() async {
     if (_selected.length < 2) return;
-    final ids = _selected.toList();
+    final ids = _selected.where((id) => _cards.containsKey(id)).toList();
+    if (ids.length < 2) return;
     final parentId = ids.first;
     for (final id in ids.skip(1)) {
       _setParent(id, parentId);
@@ -436,6 +523,26 @@ class WorkspaceStore extends ChangeNotifier {
         return;
       }
     }
+  }
+
+  Future<void> deleteCard(String id) async {
+    final ws = activeWorkspace;
+    if (ws == null) return;
+    final ids = <String>{id};
+    _dirtyCards.remove(id);
+    _pendingTreeShift.remove(id);
+    _cards.remove(id);
+    _links.removeWhere((l) => l.fromId == id || l.toId == id);
+    for (final c in _cards.values) {
+      if (c.parentId == id) {
+        c.parentId = null;
+        _markDirtyCard(c.id);
+      }
+    }
+    _selected.remove(id);
+    _notify(data: true);
+    await storage.deleteCards(ws.id, ids);
+    await _refreshDescendantCounts();
   }
 
   Future<void> deleteSelected() async {
@@ -562,6 +669,40 @@ class WorkspaceStore extends ChangeNotifier {
     _notify();
   }
 
+  void setWorkspaceTheme(String? themeId) {
+    final ws = activeWorkspace;
+    if (ws == null) return;
+    if (ws.themeId == themeId) return;
+    ws.themeId = themeId;
+    _markDirtyWorkspace();
+    _notify();
+  }
+
+  Future<List<CardModel>> loadAllCardsForPicker() async {
+    final ws = activeWorkspace;
+    if (ws == null) return [];
+    return storage.loadAllCards(ws.id);
+  }
+
+  Future<void> saveCardType(CardTypeModel type) async {
+    await storage.saveCardType(type);
+    _cardTypes = await storage.loadCardTypes();
+    _notify();
+  }
+
+  Future<void> deleteCardType(String id) async {
+    await storage.deleteCardType(id);
+    for (final c in _cards.values) {
+      if (c.typeId == id) {
+        c.typeId = null;
+        _markDirtyCard(c.id);
+      }
+    }
+    await _flush();
+    _cardTypes = await storage.loadCardTypes();
+    _notify(data: true);
+  }
+
   void _markDirtyCard(String id) {
     _dirtyCards.add(id);
     _scheduleSave();
@@ -605,6 +746,13 @@ class WorkspaceStore extends ChangeNotifier {
   static int _idSeq = 0;
   String _newId() => '${DateTime.now().microsecondsSinceEpoch}_${_idSeq++}';
 
+  /// Для тестов: сбросить отложенные сохранения немедленно.
+  Future<void> flushPending() async {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    await _flush();
+  }
+
   @override
   void dispose() {
     _saveTimer?.cancel();
@@ -612,3 +760,4 @@ class WorkspaceStore extends ChangeNotifier {
     super.dispose();
   }
 }
+  

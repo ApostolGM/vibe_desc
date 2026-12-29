@@ -1,4 +1,6 @@
-﻿class CardModel {
+﻿import 'card_status.dart';
+
+class CardModel {
   String id;
   double x;
   double y;
@@ -7,6 +9,8 @@
   String text;
   String? parentId;
   bool collapsed;
+  String? typeId;
+  CardStatus? status;
 
   CardModel({
     required this.id,
@@ -17,6 +21,8 @@
     this.text = '',
     this.parentId,
     this.collapsed = false,
+    this.typeId,
+    this.status,
   });
 
   Map<String, dynamic> toJson() => {
@@ -28,6 +34,8 @@
         'text': text,
         'parentId': parentId,
         'collapsed': collapsed,
+        'typeId': typeId,
+        'status': status?.index,
       };
 
   factory CardModel.fromJson(Map<String, dynamic> j) => CardModel(
@@ -39,5 +47,10 @@
         text: (j['text'] as String?) ?? '',
         parentId: j['parentId'] as String?,
         collapsed: (j['collapsed'] as bool?) ?? false,
+        typeId: j['typeId'] as String?,
+        status: j['status'] == null
+            ? null
+            : CardStatus.values[
+                ((j['status'] as num).toInt()).clamp(0, 2)],
       );
 }

@@ -28,6 +28,32 @@ class VibeColors extends ThemeExtension<VibeColors> {
     required this.link,
   });
 
+  Map<String, dynamic> toJson() => {
+        'bg': bg.toARGB32(),
+        'canvasBg': canvasBg.toARGB32(),
+        'card': card.toARGB32(),
+        'cardBorder': cardBorder.toARGB32(),
+        'accent': accent.toARGB32(),
+        'text': text.toARGB32(),
+        'textDim': textDim.toARGB32(),
+        'grid': grid.toARGB32(),
+        'selection': selection.toARGB32(),
+        'link': link.toARGB32(),
+      };
+
+  factory VibeColors.fromJson(Map<String, dynamic> j) => VibeColors(
+        bg: Color(j['bg'] as int),
+        canvasBg: Color(j['canvasBg'] as int),
+        card: Color(j['card'] as int),
+        cardBorder: Color(j['cardBorder'] as int),
+        accent: Color(j['accent'] as int),
+        text: Color(j['text'] as int),
+        textDim: Color(j['textDim'] as int),
+        grid: Color(j['grid'] as int),
+        selection: Color(j['selection'] as int),
+        link: Color(j['link'] as int),
+      );
+
   @override
   VibeColors copyWith({
     Color? bg,
@@ -78,6 +104,7 @@ class VibeTheme {
   final Brightness brightness;
   final VibeColors colors;
   final GridStyle gridStyle;
+  final bool isCustom;
 
   const VibeTheme({
     required this.id,
@@ -85,7 +112,29 @@ class VibeTheme {
     required this.brightness,
     required this.colors,
     required this.gridStyle,
+    this.isCustom = false,
   });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'brightness': brightness.name,
+        'gridStyle': gridStyle.name,
+        'colors': colors.toJson(),
+        'isCustom': isCustom,
+      };
+
+  factory VibeTheme.fromJson(Map<String, dynamic> j) => VibeTheme(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        brightness: j['brightness'] == 'light' ? Brightness.light : Brightness.dark,
+        gridStyle: GridStyle.values.firstWhere(
+          (g) => g.name == j['gridStyle'],
+          orElse: () => GridStyle.dot,
+        ),
+        colors: VibeColors.fromJson(j['colors'] as Map<String, dynamic>),
+        isCustom: (j['isCustom'] as bool?) ?? true,
+      );
 
   static const black = VibeTheme(
     id: 'black',

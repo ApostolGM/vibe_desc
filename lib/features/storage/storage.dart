@@ -1,5 +1,6 @@
 import 'dart:ui';
 import '../cards/card_model.dart';
+import '../cards/card_type_model.dart';
 import '../links/link_model.dart';
 import '../workspace/workspace_model.dart';
 
@@ -28,6 +29,10 @@ abstract class Storage {
   Future<List<LinkModel>> loadLinks(String workspaceId);
   Future<void> saveLink(String workspaceId, LinkModel link);
   Future<void> deleteLink(String workspaceId, String linkId);
+
+  Future<List<CardTypeModel>> loadCardTypes();
+  Future<void> saveCardType(CardTypeModel type);
+  Future<void> deleteCardType(String id);
 
   Future<Map<String, String>> loadSettings();
   Future<void> saveSetting(String key, String value);

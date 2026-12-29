@@ -107,6 +107,7 @@ enum HotkeyAction {
   deleteSelection,
   clearCanvas,
   toggleFullscreen,
+  search,
 }
 
 extension HotkeyActionInfo on HotkeyAction {
@@ -121,7 +122,7 @@ extension HotkeyActionInfo on HotkeyAction {
       case HotkeyAction.settings:
         return 'Настройки / выйти из линк-мода';
       case HotkeyAction.snapToggle:
-        return 'Прилипание (вкл/выкл)';
+        return 'Выравнивание (вкл/выкл)';
       case HotkeyAction.group:
         return 'Сгруппировать';
       case HotkeyAction.ungroup:
@@ -132,6 +133,8 @@ extension HotkeyActionInfo on HotkeyAction {
         return 'Очистить холст';
       case HotkeyAction.toggleFullscreen:
         return 'Полноэкранный режим';
+      case HotkeyAction.search:
+        return 'Поиск карточек';
     }
   }
 
@@ -161,6 +164,8 @@ extension HotkeyActionInfo on HotkeyAction {
             ctrl: true, shift: true);
       case HotkeyAction.toggleFullscreen:
         return HotkeyBinding.of(LogicalKeyboardKey.f11);
+      case HotkeyAction.search:
+        return HotkeyBinding.of(LogicalKeyboardKey.keyF, ctrl: true);
     }
   }
 }

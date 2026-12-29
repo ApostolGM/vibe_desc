@@ -2,7 +2,9 @@
 import 'package:provider/provider.dart';
 import '../../shared/theme.dart';
 import '../../shared/window_controls.dart';
+import '../settings/hotkey.dart';
 import '../settings/settings_dialog.dart';
+import '../settings/settings_store.dart';
 import '../workspace/workspace_store.dart';
 
 class ToolbarWidget extends StatelessWidget {
@@ -11,11 +13,16 @@ class ToolbarWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<WorkspaceStore>();
+    final settings = context.watch<SettingsStore>();
     final colors = context.colors;
     final selected = store.selectedIds;
     final ws = store.activeWorkspace;
     final anyWithParent = ws != null &&
-        store.visibleCards.any((c) => selected.contains(c.id) && c.parentId != null);
+        store.visibleCards.any(
+            (c) => selected.contains(c.id) && c.parentId != null);
+
+    String tip(HotkeyAction a, String label) =>
+        '$label (${settings.bindingFor(a).label})';
 
     return Container(
       decoration: BoxDecoration(
@@ -32,31 +39,35 @@ class ToolbarWidget extends StatelessWidget {
           _icon(
             Icons.link,
             store.linkMode ? colors.accent : colors.text,
-            'Линк-мод (Ctrl+L)',
+            tip(HotkeyAction.linkMode, 'Линк-мод'),
             store.toggleLinkMode,
           ),
-          _icon(Icons.add, colors.text, 'Новая карточка (Ctrl+N)',
-              store.createCard),
+          _icon(Icons.add, colors.text,
+              tip(HotkeyAction.newCard, 'Новая карточка'), store.createCard),
           _icon(Icons.add_box_outlined, colors.text,
-              'Новое пространство (Ctrl+Shift+N)', store.createWorkspace),
+              tip(HotkeyAction.newWorkspace, 'Новое пространство'),
+              store.createWorkspace),
           if (selected.length >= 2) ...[
             _divider(colors),
             _icon(Icons.account_tree_outlined, colors.text,
-                'Сгруппировать (Ctrl+G)', store.groupSelected),
+                tip(HotkeyAction.group, 'Сгруппировать'), store.groupSelected),
           ],
           if (anyWithParent)
             _icon(Icons.link_off, colors.text,
-                'Разгруппировать (Ctrl+Shift+G)', store.ungroupSelected),
+                tip(HotkeyAction.ungroup, 'Разгруппировать'),
+                store.ungroupSelected),
           if (selected.isNotEmpty)
-            _icon(Icons.delete_outline, colors.text, 'Удалить (Delete)',
+            _icon(Icons.delete_outline, colors.text,
+                tip(HotkeyAction.deleteSelection, 'Удалить'),
                 store.deleteSelected),
           _divider(colors),
           _icon(Icons.fullscreen, colors.text,
-              'Полноэкранный режим (F11)', () => toggleFullscreen()),
+              tip(HotkeyAction.toggleFullscreen, 'Полноэкранный режим'),
+              () => toggleFullscreen()),
           _icon(
             Icons.settings_outlined,
             colors.text,
-            'Настройки (Esc)',
+            tip(HotkeyAction.settings, 'Настройки'),
             () => showDialog(
               context: context,
               builder: (_) => const SettingsDialog(),
@@ -74,7 +85,8 @@ class ToolbarWidget extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 4),
       );
 
-  Widget _icon(IconData icon, Color color, String tooltip, VoidCallback onPressed) =>
+  Widget _icon(
+          IconData icon, Color color, String tooltip, VoidCallback onPressed) =>
       IconButton(
         icon: Icon(icon, color: color),
         tooltip: tooltip,
