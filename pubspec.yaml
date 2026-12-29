@@ -1,3 +1,11 @@
+name: vibe_desc
+description: "Vibe Desc — заметки и планирование на бесконечной доске."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
 dependencies:
   flutter:
     sdk: flutter
@@ -14,12 +22,28 @@ dependencies:
   sqflite_common_ffi: ^2.3.3
   path: ^1.9.0
 
-  # Иконки, цвет, выбор файлов, звук
+  # Иконки, цвет, выбор файлов
   flutter_svg: ^2.0.10
   flutter_colorpicker: ^1.1.0
   file_picker: ^8.0.0
-  audioplayers: ^6.0.0        # ← вот сюда
 
-  # Явно — исправленная версия под Dart 3.14
+  # Звуки
+  audioplayers: ^6.0.0
+
+  # Фикс под Dart 3.14
   nativeapi: ^0.6.4
   nativeapi_flutter: ^0.6.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+dependency_overrides:
+  nativeapi: ^0.6.4
+  nativeapi_flutter: ^0.6.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/icons/
