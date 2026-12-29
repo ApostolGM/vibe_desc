@@ -1,47 +1,52 @@
 # Vibe Desc
 
-Vibe Desc — Flutter/Dart приложение для заметок и планирования на бесконечной доске.
+Vibe Desc — Flutter/Dart-приложение для заметок и планирования на бесконечной доске.
 
-## Контекст для ИИ-ассистентов
+## Быстрый старт для ИИ-ассистента
 
-**Перед любой задачей прочитай:**
-1. [AI_INSTRUCTIONS.md](AI_INSTRUCTIONS.md) — обязательные правила работы.
+Перед первой задачей в новой сессии прочитай:
+
+1. [AI_INSTRUCTIONS.md](AI_INSTRUCTIONS.md) — обязательный протокол работы.
 2. [docs/MASTER_CONTEXT.md](docs/MASTER_CONTEXT.md) — краткий контекст проекта.
-3. [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md) — фактический статус и известные риски.
-4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — устройство модулей.
+3. [docs/CURRENT_STATE.md](docs/CURRENT_STATE.md) — подтверждённое состояние и известные риски.
+4. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — архитектура и потоки данных.
+5. [docs/HANDOFF.md](docs/HANDOFF.md) — последняя передача работы (если заполнена).
 
-Остальные документы:
-- [Модель данных и SQLite](docs/DATA_MODEL.md)
+Затем открой документ по своей задаче: [MODULES](docs/MODULES.md), [DATA_MODEL](docs/DATA_MODEL.md), [TECH_STACK](docs/TECH_STACK.md), [DECISIONS](docs/DECISIONS.md) или [ROADMAP](docs/ROADMAP.md).
+
+## Документация
+
+- [Главный контекст](docs/MASTER_CONTEXT.md)
+- [Текущее состояние](docs/CURRENT_STATE.md)
+- [Архитектура](docs/ARCHITECTURE.md)
+- [Карта модулей и файлов](docs/MODULES.md)
+- [Модель данных и миграции](docs/DATA_MODEL.md)
 - [Технологический стек](docs/TECH_STACK.md)
+- [Технические решения](docs/DECISIONS.md)
 - [План работ](docs/ROADMAP.md)
-- [Журнал решений](docs/DECISIONS.md)
-- [Журнал изменений](docs/CHANGELOG.md)
+- [Передача контекста между сессиями](docs/HANDOFF.md)
+- [История документации](docs/CHANGELOG.md)
 
-## Технологии
+## Запуск и проверки
 
-Flutter / Dart, Provider, SQLite через sqflite_common_ffi. Основной рабочий storage — локальный SQLite. SupabaseStorage в текущем коде является заглушкой, не облачной синхронизацией.
-
-## Локальный запуск
-
-Требуется установленный Flutter SDK. Из корня проекта:
+Требуется установленный Flutter SDK. Команды выполнять из корня репозитория:
 
 ```bash
 flutter pub get
 flutter run -d windows
 ```
 
-Команда выше предназначена для Windows Desktop. Для других платформ проверь наличие платформенной конфигурации и поддержку соответствующего окружения.
-
-## Проверки
+Проверки:
 
 ```bash
 dart format .
 flutter analyze
 flutter test
+flutter build windows --release
 ```
 
-Не отмечайте проверки как пройденные, пока они фактически не выполнены.
+Не указывайте проверку как успешную, если она фактически не запускалась. Для Windows-сборки требуется Windows-окружение с настроенным Flutter Desktop toolchain.
 
-## Совместная работа ИИ
+## Совместная работа
 
-Несколько ИИ-аккаунтов используют одну кодовую базу. Перед изменениями синхронизируйся с актуальным состоянием репозитория, используй отдельную ветку для отдельной задачи и не перезаписывай изменения другого агента. После задачи обнови соответствующие документы в `docs/`.
+Несколько ИИ-аккаунтов используют одну кодовую базу. Перед изменениями синхронизируйся с актуальным Git-состоянием, выясни, не редактирует ли другой агент те же файлы, и не перезаписывай чужую работу. Полный протокол — в [AI_INSTRUCTIONS.md](AI_INSTRUCTIONS.md).
