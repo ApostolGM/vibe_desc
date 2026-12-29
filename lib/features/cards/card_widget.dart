@@ -1,6 +1,8 @@
 ﻿import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 import '../../shared/theme.dart';
+import '../settings/settings_store.dart';
 import 'card_icon.dart';
 import 'card_model.dart';
 import 'card_status.dart';
@@ -46,6 +48,15 @@ class CardWidget extends StatefulWidget {
 
 class _CardWidgetState extends State<CardWidget> {
   Offset? _raw;
+  bool _appeared = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _appeared = true);
+    });
+  }
 
   void _panStart(DragStartDetails d) {
     _raw = Offset(widget.card.x, widget.card.y);
@@ -173,6 +184,8 @@ class _CardWidgetState extends State<CardWidget> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final settings = context.watch<SettingsStore>();
+    final animations = settings.animationsEnabled;
     final type = widget.cardType;
     final accent = type != null ? Color(type.accentColor) : colors.accent;
     final bg = type != null ? Color(type.bgColor) : colors.card;
@@ -187,7 +200,7 @@ class _CardWidgetState extends State<CardWidget> {
             : colors.cardBorder;
     final canDrag = widget.editingEnabled;
 
-    return SizedBox(
+    final inner = SizedBox(
       width: widget.card.width,
       height: widget.card.height,
       child: Stack(
@@ -203,7 +216,11 @@ class _CardWidgetState extends State<CardWidget> {
                 d.globalPosition,
                 HardwareKeyboard.instance.isShiftPressed,
               ),
-              child: Container(
+              child: AnimatedContainer(
+                duration: animations
+                    ? const Duration(milliseconds: 250)
+                    : Duration.zero,
+                curve: Curves.easeOut,
                 decoration: BoxDecoration(
                   color: bg,
                   borderRadius: BorderRadius.circular(12),
@@ -236,6 +253,7 @@ class _CardWidgetState extends State<CardWidget> {
                       status: widget.card.status,
                       bg: bg,
                       size: 40,
+                      animations: animations,
                     ),
                     const SizedBox(width: 12),
                     Expanded(child: _buildText(fg, colors.textDim)),
@@ -299,6 +317,23 @@ class _CardWidgetState extends State<CardWidget> {
         ],
       ),
     );
+
+    if (!animations) return inner;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: _appeared ? 1 : 0, end: 1),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0, 1),
+        child: Transform.scale(
+          scale: 0.96 + 0.04 * t,
+          alignment: Alignment.center,
+          child: child,
+        ),
+      ),
+      child: inner,
+    );
   }
 }
 
@@ -309,6 +344,7 @@ class _IconBox extends StatelessWidget {
   final Color bg;
   final CardStatus? status;
   final double size;
+  final bool animations;
 
   const _IconBox({
     required this.iconRef,
@@ -317,6 +353,7 @@ class _IconBox extends StatelessWidget {
     required this.bg,
     required this.status,
     required this.size,
+    required this.animations,
   });
 
   Color _statusColor(CardStatus s) {
@@ -332,13 +369,35 @@ class _IconBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dot = status == null
+        ? const SizedBox.shrink()
+        : AnimatedScale(
+            scale: 1.0,
+            duration: animations
+                ? const Duration(milliseconds: 250)
+                : Duration.zero,
+            curve: Curves.elasticOut,
+            child: Container(
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: _statusColor(status!),
+                shape: BoxShape.circle,
+                border: Border.all(color: bg, width: 1.5),
+              ),
+            ),
+          );
+
     return SizedBox(
       width: size,
       height: size,
       child: Stack(
         clipBehavior: Clip.none,
         children: [
-          Container(
+          AnimatedContainer(
+            duration: animations
+                ? const Duration(milliseconds: 250)
+                : Duration.zero,
             decoration: BoxDecoration(
               color: accent,
               borderRadius: BorderRadius.circular(size * 0.22),
@@ -356,13 +415,17 @@ class _IconBox extends StatelessWidget {
             Positioned(
               top: 3,
               right: 3,
-              child: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: _statusColor(status!),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: bg, width: 1.5),
+              child: AnimatedSwitcher(
+                duration: animations
+                    ? const Duration(milliseconds: 250)
+                    : Duration.zero,
+                transitionBuilder: (child, anim) => ScaleTransition(
+                  scale: anim,
+                  child: FadeTransition(opacity: anim, child: child),
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey('status_${status!.name}'),
+                  child: dot,
                 ),
               ),
             ),

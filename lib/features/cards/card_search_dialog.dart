@@ -5,6 +5,7 @@ import 'card_icon.dart';
 import 'card_model.dart';
 import 'package:provider/provider.dart';
 
+
 Future<void> showCardSearch(BuildContext context) async {
   final store = context.read<WorkspaceStore>();
   final all = await store.loadAllCardsForPicker();

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../shared/theme.dart';
 import '../storage/storage.dart';
 import 'hotkey.dart';
+import 'sound_service.dart';
 
 class SettingsStore extends ChangeNotifier {
   final Storage storage;
@@ -17,6 +18,9 @@ class SettingsStore extends ChangeNotifier {
   double _snapGridStep = 25.0;
   double _snapThreshold = 2.0;
 
+  bool _soundEnabled = true;
+  bool _animationsEnabled = true;
+
   final Map<HotkeyAction, HotkeyBinding> _hotkeys = {};
   final Map<String, VibeTheme> _customThemes = {};
 
@@ -29,6 +33,9 @@ class SettingsStore extends ChangeNotifier {
   bool get snapToCenters => _snapToCenters;
   double get snapGridStep => _snapGridStep;
   double get snapThreshold => _snapThreshold;
+
+  bool get soundEnabled => _soundEnabled;
+  bool get animationsEnabled => _animationsEnabled;
 
   List<VibeTheme> get allThemes => [
         ...VibeTheme.all,
@@ -60,6 +67,9 @@ class SettingsStore extends ChangeNotifier {
     _snapGridStep = double.tryParse(data['snapGridStep'] ?? '') ?? 25.0;
     _snapThreshold = double.tryParse(data['snapThreshold'] ?? '') ?? 2.0;
 
+    _soundEnabled = (data['soundEnabled'] ?? 'true') == 'true';
+    _animationsEnabled = (data['animationsEnabled'] ?? 'true') == 'true';
+
     final customRaw = data['customThemes'];
     if (customRaw != null) {
       try {
@@ -83,6 +93,8 @@ class SettingsStore extends ChangeNotifier {
         }
       } catch (_) {}
     }
+
+    SoundService.instance.enabled = _soundEnabled;
     notifyListeners();
   }
 
@@ -156,6 +168,21 @@ class SettingsStore extends ChangeNotifier {
     if (_snapThreshold == clamped) return;
     _snapThreshold = clamped;
     storage.saveSetting('snapThreshold', clamped.toString());
+    notifyListeners();
+  }
+
+  void setSoundEnabled(bool v) {
+    if (_soundEnabled == v) return;
+    _soundEnabled = v;
+    SoundService.instance.enabled = v;
+    storage.saveSetting('soundEnabled', v.toString());
+    notifyListeners();
+  }
+
+  void setAnimationsEnabled(bool v) {
+    if (_animationsEnabled == v) return;
+    _animationsEnabled = v;
+    storage.saveSetting('animationsEnabled', v.toString());
     notifyListeners();
   }
 

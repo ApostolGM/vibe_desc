@@ -562,6 +562,35 @@ class _SettingsDialogState extends State<SettingsDialog> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _section('Интерфейс', colors),
+        const SizedBox(height: 8),
+        Container(
+          margin: const EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(
+            color: colors.bg,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: colors.cardBorder),
+          ),
+          child: Column(
+            children: [
+              _switchRow(
+                title: 'Звуки',
+                subtitle: 'Короткие сигналы на действия',
+                value: settings.soundEnabled,
+                onChanged: settings.setSoundEnabled,
+                colors: colors,
+              ),
+              Divider(height: 1, color: colors.cardBorder),
+              _switchRow(
+                title: 'Анимации',
+                subtitle: 'Плавное появление и переходы (250 мс)',
+                value: settings.animationsEnabled,
+                onChanged: settings.setAnimationsEnabled,
+                colors: colors,
+              ),
+            ],
+          ),
+        ),
         _section('Выравнивание', colors),
         const SizedBox(height: 8),
         Container(

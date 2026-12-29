@@ -1,4 +1,5 @@
 ﻿import 'dart:async';
+import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import '../cards/card_model.dart';
@@ -6,7 +7,9 @@ import '../cards/card_status.dart';
 import '../cards/card_type_model.dart';
 import '../links/link_model.dart';
 import '../settings/settings_store.dart';
+import '../settings/sound_service.dart';
 import '../storage/storage.dart';
+import '../storage/workspace_transfer.dart';
 import 'workspace_model.dart';
 
 class WorkspaceStore extends ChangeNotifier {
@@ -266,6 +269,7 @@ class WorkspaceStore extends ChangeNotifier {
     );
     _cards[card.id] = card;
     _markDirtyCard(card.id);
+    SoundService.instance.play(Sfx.create);
     _notify(data: true);
   }
 
@@ -416,6 +420,7 @@ class WorkspaceStore extends ChangeNotifier {
     if (c.status == status) return;
     c.status = status;
     _markDirtyCard(cardId);
+    SoundService.instance.play(Sfx.status);
     _notify(data: true);
   }
 
@@ -482,6 +487,7 @@ class WorkspaceStore extends ChangeNotifier {
     }
     await _flush();
     await _refreshDescendantCounts();
+    SoundService.instance.play(Sfx.group);
     _notify(data: true);
   }
 
@@ -494,6 +500,7 @@ class WorkspaceStore extends ChangeNotifier {
     }
     await _flush();
     await _refreshDescendantCounts();
+    SoundService.instance.play(Sfx.group);
     _notify(data: true);
   }
 
@@ -540,6 +547,7 @@ class WorkspaceStore extends ChangeNotifier {
       }
     }
     _selected.remove(id);
+    SoundService.instance.play(Sfx.delete);
     _notify(data: true);
     await storage.deleteCards(ws.id, ids);
     await _refreshDescendantCounts();
@@ -561,6 +569,7 @@ class WorkspaceStore extends ChangeNotifier {
       }
     }
     _selected.clear();
+    SoundService.instance.play(Sfx.delete);
     _notify(data: true);
     await storage.deleteCards(ws.id, ids);
     await _refreshDescendantCounts();
@@ -592,6 +601,7 @@ class WorkspaceStore extends ChangeNotifier {
     _linkMode = !_linkMode;
     _linkSourceId = null;
     _selected.clear();
+    SoundService.instance.play(Sfx.linkMode);
     _notify();
   }
 
@@ -703,6 +713,51 @@ class WorkspaceStore extends ChangeNotifier {
     _notify(data: true);
   }
 
+  Future<String> exportActiveWorkspaceJson() async {
+    final ws = activeWorkspace;
+    if (ws == null) throw StateError('Нет активного пространства');
+    final cards = await storage.loadAllCards(ws.id);
+    final links = await storage.loadLinks(ws.id);
+    final types = await storage.loadCardTypes();
+    final map = exportWorkspaceToMap(ws, cards, links, types);
+    const encoder = JsonEncoder.withIndent('  ');
+    return encoder.convert(map);
+  }
+
+  Future<String> importWorkspaceJson(String jsonText) async {
+    final parsed = parseWorkspaceImport(jsonText);
+    final ws = WorkspaceModel(
+      id: _newId(),
+      name: parsed.name,
+      cameraOffset: parsed.cameraOffset,
+      cameraZoom: parsed.cameraZoom,
+      themeId: parsed.themeId,
+    );
+    _saveTimer?.cancel();
+    await _flush();
+    await storage.saveWorkspace(ws);
+    for (final c in parsed.cards) {
+      await storage.saveCard(ws.id, c);
+    }
+    for (final l in parsed.links) {
+      await storage.saveLink(ws.id, l);
+    }
+    final existingTypes = await storage.loadCardTypes();
+    final existingIds = existingTypes.map((t) => t.id).toSet();
+    for (final t in parsed.types) {
+      if (!existingIds.contains(t.id)) {
+        await storage.saveCardType(t);
+      }
+    }
+    _workspaces.add(ws);
+    _activeId = ws.id;
+    _cardTypes = await storage.loadCardTypes();
+    await storage.setActiveWorkspaceId(ws.id);
+    await _loadSpace();
+    _notify(data: true);
+    return ws.name;
+  }
+
   void _markDirtyCard(String id) {
     _dirtyCards.add(id);
     _scheduleSave();
@@ -746,7 +801,6 @@ class WorkspaceStore extends ChangeNotifier {
   static int _idSeq = 0;
   String _newId() => '${DateTime.now().microsecondsSinceEpoch}_${_idSeq++}';
 
-  /// Для тестов: сбросить отложенные сохранения немедленно.
   Future<void> flushPending() async {
     _saveTimer?.cancel();
     _saveTimer = null;
@@ -760,4 +814,3 @@ class WorkspaceStore extends ChangeNotifier {
     super.dispose();
   }
 }
-  

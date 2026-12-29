@@ -1,4 +1,8 @@
-﻿import 'package:material_ui/material_ui.dart';
+﻿import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import '../../shared/theme.dart';
 import '../../shared/window_controls.dart';
@@ -61,6 +65,11 @@ class ToolbarWidget extends StatelessWidget {
                 tip(HotkeyAction.deleteSelection, 'Удалить'),
                 store.deleteSelected),
           _divider(colors),
+          _icon(Icons.file_upload_outlined, colors.text, 'Экспорт в JSON',
+              () => _exportWorkspace(context, store)),
+          _icon(Icons.file_download_outlined, colors.text, 'Импорт из JSON',
+              () => _importWorkspace(context, store)),
+          _divider(colors),
           _icon(Icons.fullscreen, colors.text,
               tip(HotkeyAction.toggleFullscreen, 'Полноэкранный режим'),
               () => toggleFullscreen()),
@@ -92,6 +101,69 @@ class ToolbarWidget extends StatelessWidget {
         tooltip: tooltip,
         onPressed: onPressed,
       );
+}
+
+Future<void> _exportWorkspace(BuildContext context, WorkspaceStore store) async {
+  final colors = context.colors;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final ws = store.activeWorkspace;
+    if (ws == null) return;
+    final json = await store.exportActiveWorkspaceJson();
+    final safeName = ws.name.replaceAll(RegExp(r'[^\w\-]+'), '_');
+    final result = await FilePicker.platform.saveFile(
+      dialogTitle: 'Экспорт пространства',
+      fileName: 'vibe_desc_${safeName}_${DateTime.now().millisecondsSinceEpoch}.json',
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    if (result == null) return;
+    final path = result.endsWith('.json') ? result : '$result.json';
+    File(path).writeAsStringSync(json);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Экспортировано: ${p.basename(path)}'),
+        backgroundColor: colors.card,
+      ),
+    );
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Ошибка экспорта: $e'),
+        backgroundColor: colors.card,
+      ),
+    );
+  }
+}
+
+Future<void> _importWorkspace(BuildContext context, WorkspaceStore store) async {
+  final colors = context.colors;
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final result = await FilePicker.platform.pickFiles(
+      dialogTitle: 'Импорт пространства',
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    if (result == null || result.files.isEmpty) return;
+    final path = result.files.first.path;
+    if (path == null) return;
+    final json = File(path).readAsStringSync();
+    final name = await store.importWorkspaceJson(json);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Импортировано: $name'),
+        backgroundColor: colors.card,
+      ),
+    );
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Ошибка импорта: $e'),
+        backgroundColor: colors.card,
+      ),
+    );
+  }
 }
 
 class _WorkspaceSelector extends StatelessWidget {
